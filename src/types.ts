@@ -24,5 +24,7 @@ export interface Lot {
   lotNumber?: string;
   /** YYYY-MM-DD по японскому времени */
   date: string;
+  /** Время торгов HH:MM по Японии */
+  time?: string;
   url: string;
 }

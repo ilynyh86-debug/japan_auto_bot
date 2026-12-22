@@ -63,7 +63,7 @@ export const MODELS: Record<string, string[]> = {
   VEZEL: ["везел", "везель"],
   FIT: ["фит"],
   FREED: ["фрид"],
-  "STEP WGN": ["степвагон", "степвэгон", "stepwgn", "step wagon"],
+  "STEP WAGON": ["степвагон", "степвэгон", "stepwgn", "step wgn", "stepwagon"],
   "CR-V": ["crv", "cr v", "срв", "црв"],
   "N-BOX": ["nbox", "n box", "н-бокс", "нбокс"],
   ODYSSEY: ["одиссей", "одиссея"],

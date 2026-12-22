@@ -1,0 +1,8 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "japan-auto-bot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "kv_namespaces": [{ "binding": "SESSIONS" }],
+  "observability": { "enabled": true }
+}

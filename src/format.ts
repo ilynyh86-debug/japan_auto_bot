@@ -3,7 +3,7 @@ import type { Lot, Query } from "./types";
 
 const LIMIT = 4000;
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, " ");
 
 export function describeQuery(q: Query): string {
@@ -23,7 +23,7 @@ export function formatLot(lot: Lot): string {
     lot.mileageKm === undefined ? "пробег не указан" : `${thousands(lot.mileageKm)} км`,
     lot.grade ? `оценка ${esc(lot.grade)}` : "без оценки",
   ];
-  const place = [formatDate(lot.date), lot.auction, lot.lotNumber && `лот ${lot.lotNumber}`].filter(Boolean).join(", ");
+  const place = [formatDate(lot.date) + (lot.time ? ` ${lot.time} JST` : ""), lot.auction, lot.lotNumber && `лот ${lot.lotNumber}`].filter(Boolean).join(", ");
   return `<b>${esc(`${lot.make} ${lot.model}`)}</b>${lot.chassis ? ` (${esc(lot.chassis)})` : ""}\n${facts.join(" · ")}\n${esc(place)}\n<a href="${esc(lot.url)}">Открыть лот</a>`;
 }
 
