@@ -193,6 +193,15 @@ export function searchFields(hidden: Fields, make: string, model: string, q: Que
 
 type Row = { [key: string]: Js };
 
+/** Если данные — обычный JSON, встроенный разбор экономит процессорное время. */
+function readData(code: string, start: number): Js {
+  try {
+    return JSON.parse(code.slice(start, code.lastIndexOf("}") + 1)) as Js;
+  } catch {
+    return new JsReader(code, start).value();
+  }
+}
+
 export function parseLoader(text: string): { rows: Row[]; total: number } | null {
   const at = text.indexOf("ajx.dataReady(");
   if (at < 0) throw new SiteError("Сайт вернул ответ в незнакомом формате.", text);
@@ -207,7 +216,7 @@ export function parseLoader(text: string): { rows: Row[]; total: number } | null
     const code = Object.entries(payload).find(([k]) => k.startsWith("tpl_"))?.[1];
     const assign = typeof code === "string" ? /(?:^|[\s;{(])data\s*=\s*/.exec(code) : null;
     if (typeof code !== "string" || !assign) throw new Error("нет блока data");
-    const data = new JsReader(code, assign.index + assign[0].length).value() as { body?: Js; navi?: { rows?: Js } };
+    const data = readData(code, assign.index + assign[0].length) as { body?: Js; navi?: { rows?: Js } };
     const rows = (Array.isArray(data.body) ? data.body : Object.values(data.body ?? {})) as Row[];
     return { rows, total: Number(plain(data.navi?.rows).replace(/\D/g, "")) || rows.length };
   } catch (e) {

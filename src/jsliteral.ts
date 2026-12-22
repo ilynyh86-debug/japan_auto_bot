@@ -47,6 +47,8 @@ export class JsReader {
     this.pos = end + 1;
     const raw = this.src.slice(start, end);
     if (!raw.includes("\\")) return raw;
+    // Самый частый случай — экранированные кавычки; нативная замена на порядок быстрее функции
+    if (!/\\[^"'/]/.test(raw)) return raw.replace(/\\/g, "");
     return raw.replace(ESCAPE, (_, u?: string, x?: string, c?: string) => (u || x ? String.fromCharCode(parseInt((u ?? x)!, 16)) : (SIMPLE[c!] ?? c!)));
   }
 
