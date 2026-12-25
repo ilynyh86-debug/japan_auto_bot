@@ -9,6 +9,10 @@ export interface Query {
   drive?: Drive;
   gearbox?: Gearbox;
   chassis?: string;
+  gradeFrom?: number;
+  mileageTo?: number;
+  /** Искать на сайте, даже если есть сохранённый ответ */
+  refresh?: boolean;
   /** 1 = понедельник … 7 = воскресенье; пустой список = вся неделя */
   days: number[];
 }

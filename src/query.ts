@@ -18,6 +18,7 @@ const FWD4 = ["4wd", "4вд", "awd", "4x4", "4х4", "полный", "полны�
 const FWD2 = ["2wd", "2вд", "fwd", "rwd", "передний", "задний", "неполный"];
 const AT = ["автомат", "акпп", "at", "ат", "cvt", "вариатор"];
 const MT = ["механика", "мкпп", "mt", "мт", "ручка"];
+const REFRESH = ["обнови", "обновить", "обнови!", "refresh"];
 const NOISE = new Set(["привод", "приводом", "коробка", "кпп", "год", "года", "году", "годы", "г", "гг", "и", "в", "во", "на", "день", "дни", "марка", "модель", "номер"]);
 
 // Кириллические буквы, неотличимые на вид от латинских: частая опечатка в номере кузова.
@@ -46,7 +47,7 @@ export function parseQuery(input: string, currentYear: number): ParseResult {
   const query: Query = { make: "", model: "", days: [] };
   const isYear = (n: number) => n >= 1950 && n <= currentYear + 1;
 
-  let text = input.toLowerCase().replace(/[–—−]/g, "-").replace(/[,;\n\t]+/g, " ").replace(/\s+/g, " ").trim();
+  let text = input.toLowerCase().replace(/[–—−]/g, "-").replace(/((?:оценк[а-я]*|балл|grade)\s*:?\s*(?:от\s*)?\d),(\d)(?!\d)/, "$1.$2").replace(/[,;\n\t]+/g, " ").replace(/\s+/g, " ").trim();
 
   text = text.replace(/(?:^|\s)(?:номер\s+)?(?:кузова|кузов|chassis)\s*:?\s*(?:№\s*)?([a-zа-я0-9-]+)/, (_, c: string) => {
     query.chassis = c.toUpperCase().replace(/[А-Я]/g, (ch) => LOOKALIKE[ch] ?? ch);
@@ -55,6 +56,22 @@ export function parseQuery(input: string, currentYear: number): ParseResult {
   if (query.chassis && /[^A-Z0-9-]/.test(query.chassis)) return { ok: false, error: "Номер кузова напишите латиницей, например: кузов ZSU65" };
 
   text = text.replace(/(?:^|\s)(?:не полный|полный нет|не 4wd)(?=\s|$)/g, " 2wd ").replace(/(?:^|\s)полный да(?=\s|$)/g, " 4wd ");
+
+  // Раньше годов: иначе «пробег до 2000» станет годом
+  text = text.replace(/(?:^|\s)(?:оценк[а-я]*|балл|grade)\s*:?\s*(?:от\s*)?(\d(?:\.\d)?)(?:\s*(?:и выше|\+))?(?=\s|$)/, (_, n: string) => {
+    query.gradeFrom = +n;
+    return " ";
+  });
+  text = text.replace(
+    /(?:^|\s)пробег[а-я]*\s*:?\s*(?:до\s*)?(\d{1,3}(?:[ .]000)|\d+)(\s*(?:тыс[а-я]*\.?|т\.?|к|k)(?=\s|$|км))?(?:\s*км\.?)?(?=\s|$)/,
+    (_, n: string, thousand?: string) => {
+      const value = +n.replace(/\D/g, "");
+      query.mileageTo = thousand || value < 1000 ? value * 1000 : value; // «до 80» — это 80 тысяч
+      return " ";
+    },
+  );
+  if (/(?:^|\s)(?:оценк|балл|grade)/.test(text)) return { ok: false, error: "Оценку напишите так: оценка от 4" };
+  if (/(?:^|\s)пробег/.test(text)) return { ok: false, error: "Пробег напишите так: пробег до 80000" };
 
   const years: number[] = [];
   text = text.replace(/(?:^|\s)(\d{4})\s*-\s*(\d{4})(?=\s|$|г)/g, (m, a: string, b: string) => {
@@ -91,6 +108,7 @@ export function parseQuery(input: string, currentYear: number): ParseResult {
     else if (FWD2.includes(token)) query.drive = "2wd";
     else if (AT.includes(token)) query.gearbox = "at";
     else if (MT.includes(token)) query.gearbox = "mt";
+    else if (REFRESH.includes(token)) query.refresh = true;
     else if (/^\d{4}г?$/.test(token) && isYear(parseInt(token))) years.push(parseInt(token));
     else if (!NOISE.has(token)) rest.push(token);
   }

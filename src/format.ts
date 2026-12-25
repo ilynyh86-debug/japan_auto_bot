@@ -1,4 +1,4 @@
-import { formatDate } from "./dates";
+import { formatDate, LOCAL_CITY, toLocal } from "./dates";
 import type { Lot, Query } from "./types";
 
 const LIMIT = 4000;
@@ -14,6 +14,8 @@ export function describeQuery(q: Query): string {
   if (q.drive) parts.push(q.drive === "4wd" ? "полный привод" : "2WD");
   if (q.gearbox) parts.push(q.gearbox === "at" ? "автомат" : "механика");
   if (q.chassis) parts.push(`кузов ${q.chassis}`);
+  if (q.gradeFrom) parts.push(`оценка от ${q.gradeFrom}`);
+  if (q.mileageTo) parts.push(`пробег до ${thousands(q.mileageTo)} км`);
   return parts.join(", ");
 }
 
@@ -23,7 +25,7 @@ export function formatLot(lot: Lot): string {
     lot.mileageKm === undefined ? "пробег не указан" : `${thousands(lot.mileageKm)} км`,
     lot.grade ? `оценка ${esc(lot.grade)}` : "без оценки",
   ];
-  const place = [formatDate(lot.date) + (lot.time ? ` ${lot.time} JST` : ""), lot.auction, lot.lotNumber && `лот ${lot.lotNumber}`].filter(Boolean).join(", ");
+  const place = [formatDate(lot.date) + (lot.time ? ` ${lot.time} JST (${toLocal(lot.date, lot.time)} ${LOCAL_CITY})` : ""), lot.auction, lot.lotNumber && `лот ${lot.lotNumber}`].filter(Boolean).join(", ");
   return `<b>${esc(`${lot.make} ${lot.model}`)}</b>${lot.chassis ? ` (${esc(lot.chassis)})` : ""}\n${facts.join(" · ")}\n${esc(place)}\n<a href="${esc(lot.url)}">Открыть лот</a>`;
 }
 

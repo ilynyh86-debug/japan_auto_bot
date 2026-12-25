@@ -1,6 +1,8 @@
-import { SiteError, searchLots } from "./dvline";
+import { LOCAL_CITY, localTime } from "./dates";
+import { SiteError } from "./dvline";
 import { buildMessages, describeQuery, esc } from "./format";
 import { parseQuery } from "./query";
+import { searchLots } from "./search";
 import { sendFile, sendMessage, setWebhook, type Update } from "./telegram";
 
 export interface Env {
@@ -20,8 +22,11 @@ const HELP = `Напишите одним сообщением марку, мо�
 
 <b>Тойота Харриер 2018-2021 полный привод автомат пн ср</b>
 <b>Honda Vezel от 2019 2wd кузов RV5 пт-вс</b>
+<b>Тойота Харриер полный чт оценка от 4 пробег до 80000</b>
 
-Обязательны только марка и модель. Если дни не указаны, ищу на 7 дней вперёд. Редкие модели пишите латиницей.`;
+Обязательны только марка и модель. Если дни не указаны, ищу на 7 дней вперёд. Редкие модели пишите латиницей.
+
+Ответ хранится 30 минут. Чтобы получить свежий, добавьте слово <b>обнови</b>.`;
 
 async function handle(update: Update, env: Env): Promise<void> {
   const message = update.message;
@@ -41,17 +46,20 @@ async function handle(update: Update, env: Env): Promise<void> {
   const q = parsed.query;
 
   try {
-    await reply(esc(`Ищу: ${describeQuery(q)}…`));
-    const result = await searchLots(q, { login: env.DVLINE_LOGIN, password: env.DVLINE_PASSWORD }, env.SESSIONS);
+    const result = await searchLots(q, { login: env.DVLINE_LOGIN, password: env.DVLINE_PASSWORD }, env.SESSIONS, new Date(), () =>
+      reply(esc(`Ищу: ${describeQuery(q)}…`)),
+    );
+    const age = result.cachedAt ? ` Данные на ${localTime(result.cachedAt)} (${LOCAL_CITY}), для свежих добавьте слово «обнови».` : "";
     if (!result.lots.length) {
       const partial = result.total > result.scanned ? ` Проверено ${result.scanned} из ${result.total}, сузьте запрос по годам или дням.` : "";
       const similar = result.similar.length ? ` Похожие названия на аукционе: ${result.similar.join(", ")}.` : "";
-      return await reply(esc(`Подходящих лотов нет.${partial}${similar}`));
+      return await reply(esc(`Подходящих лотов нет.${partial}${similar}${age}`));
     }
     const shown = result.lots.slice(0, MAX_LOTS);
     let header = `${describeQuery(q)}. Найдено: ${result.lots.length}`;
     if (shown.length < result.lots.length) header += `, показаны первые ${shown.length}`;
     if (result.total > result.scanned) header += `. Проверено ${result.scanned} лотов из ${result.total}, сузьте запрос по годам или дням`;
+    if (age) header += `.${age}`;
     for (const part of buildMessages(header, shown)) await reply(part);
   } catch (e) {
     console.error(e);

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { encode1251, findModels, hiddenFields, parseCatalog, parseLoader, searchLots } from "../src/dvline";
+import { encode1251, findModels, hiddenFields, parseCatalog, parseLoader } from "../src/dvline";
 import { JsReader } from "../src/jsliteral";
+import { DAILY_LIMIT, searchLots } from "../src/search";
 import type { Query } from "../src/types";
 
 const PAGE = `<script>var is_auth=1;</script><form id=poisk class=poisk method=post>
@@ -68,7 +69,8 @@ describe("searchLots", () => {
     const field = (n: string) => [...sent.matchAll(new RegExp(`name="${n.replace(/[[\]]/g, "\\$&")}"\\r\\n\\r\\n(.*)\\r\\n`, "g"))].map((m) => m[1]);
     expect(field("day[]")).toEqual(["4", "1"]);
     expect([field("set_model_options"), field("year"), field("year2"), field("kpp"), field("privod_add"), field("page")].flat()).toEqual(["1:HARRIER (120)", "2018", "2021", "2", "прив.", "1"]);
-    await searchLots(q, creds, store, NOW);
+    await searchLots({ ...q, refresh: true }, creds, store, NOW);
+    expect(calls.filter((c) => c === "load")).toHaveLength(2);
     expect(calls.filter((c) => c === "login")).toHaveLength(1);
   });
 
@@ -99,5 +101,52 @@ describe("searchLots", () => {
   it("неверный пароль", async () => {
     const { store } = fakeSite(() => "");
     await expect(searchLots(query(), { login: "u", password: "bad" }, store, NOW)).rejects.toThrow("Не удалось войти");
+  });
+
+  it("оценка и пробег", async () => {
+    const rows = [
+      row({ c: "aj-1", u: "4", t: "80000" }),
+      row({ c: "aj-2", u: "3.5" }),
+      row({ c: "aj-3", u: "R" }),
+      row({ c: "aj-4", u: "" }),
+      row({ c: "aj-5", u: "S", t: "" }),
+      row({ c: "aj-6", u: "5", t: "80001" }),
+    ];
+    const { calls, store } = fakeSite(() => loader(rows));
+    const ids = async (q: Partial<Query>) => (await searchLots(query(q), creds, store, NOW)).lots.map((l) => l.url.slice(-5, -4)).sort();
+    expect(await ids({ gradeFrom: 4 })).toEqual(["1", "5", "6"]);
+    expect(await ids({ gradeFrom: 4, mileageTo: 80000 })).toEqual(["1", "5"]);
+    expect(calls.filter((c) => c === "load")).toHaveLength(1); // новый фильтр не требует нового поиска
+  });
+
+  it("память живёт 30 минут и не показывает прошедшие торги", async () => {
+    const { calls, store } = fakeSite(() => loader([row({ g: "[03:20]" })]));
+    const at = (min: number) => new Date(NOW.getTime() + min * 60_000);
+    const loads = () => calls.filter((c) => c === "load").length;
+    expect(await searchLots(query(), creds, store, NOW)).toMatchObject({ lots: [{}], cachedAt: undefined });
+    expect(await searchLots(query(), creds, store, at(10))).toMatchObject({ lots: [{}], cachedAt: NOW });
+    expect((await searchLots(query(), creds, store, at(25))).lots).toEqual([]);
+    expect(loads()).toBe(1);
+    await searchLots(query(), creds, store, at(30));
+    expect(loads()).toBe(2);
+    await searchLots(query({ days: [4] }), creds, store, at(31));
+    expect(loads()).toBe(3);
+  });
+
+  it("дневной лимит считает только обращения к сайту и сбрасывается в полночь по Барнаулу", async () => {
+    const { calls, store } = fakeSite(() => loader([row({})]));
+    const start = new Date("2026-12-23T16:30:00Z"); // 23:30 в Барнауле
+    for (let i = 0; i < DAILY_LIMIT; i++) await searchLots(query({ refresh: true }), creds, store, start);
+    await expect(searchLots(query({ refresh: true }), creds, store, start)).rejects.toThrow("Лимит на сегодня");
+    expect((await searchLots(query(), creds, store, start)).cachedAt).toEqual(start);
+    expect(calls.filter((c) => c === "load")).toHaveLength(DAILY_LIMIT);
+    await searchLots(query({ refresh: true }), creds, store, new Date("2026-12-23T17:00:00Z"));
+  });
+
+  it("сбой записи в хранилище не мешает ответу", async () => {
+    const { store } = fakeSite(() => loader([row({})]));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = { ...store, put: async (k: string, v: string) => (k === "session" ? store.put(k, v) : Promise.reject(new Error("429"))) };
+    expect((await searchLots(query(), creds, broken, NOW)).lots).toHaveLength(1);
   });
 });

@@ -20,9 +20,10 @@ export interface SessionStore {
   put(key: string, value: string): Promise<void>;
 }
 
-export interface SearchResult {
-  lots: Lot[];
-  /** Сколько лотов сайт нашёл до фильтров по приводу и кузову */
+export interface SiteResult {
+  /** Лоты до фильтров, которых нет на сайте */
+  lots: RawLot[];
+  /** Сколько лотов сайт нашёл */
   total: number;
   scanned: number;
   similar: string[];
@@ -254,6 +255,9 @@ export function toLot(row: Row, make: string, model: string): RawLot | null {
 
 const is4wd = (lot: RawLot) => /4wd|awd|4x4/i.test(`${lot.drive ?? ""} ${lot.equipment}`);
 
+/** S — почти новая машина, выше любой цифры; R, RA и пустая оценка с цифрами не сравниваются. */
+const gradeValue = (grade = ""): number => (/^S\b/i.test(grade) ? 10 : parseFloat(grade.replace(",", ".")) || 0);
+
 /** Привод и кузов сверяются здесь: сайт пишет полный привод и как «4wd», и как «awd». */
 export function matches(lot: RawLot, q: Query, now: Date): boolean {
   if (!auctionDates(q.days, now).includes(lot.date)) return false;
@@ -262,6 +266,8 @@ export function matches(lot: RawLot, q: Query, now: Date): boolean {
   if (q.yearTo && (!lot.year || lot.year > q.yearTo)) return false;
   if (q.drive && is4wd(lot) !== (q.drive === "4wd")) return false;
   if (q.chassis && !norm(lot.chassis ?? "").startsWith(norm(q.chassis))) return false;
+  if (q.gradeFrom && gradeValue(lot.grade) < q.gradeFrom) return false;
+  if (q.mileageTo && (lot.mileageKm ?? 0) > q.mileageTo) return false; // без пробега лот остаётся в списке
   return true;
 }
 
@@ -282,7 +288,7 @@ async function loadPage(cookies: Cookies, fields: Fields, model: string) {
   return result;
 }
 
-export async function searchLots(q: Query, creds: Credentials, store: SessionStore, now = new Date()): Promise<SearchResult> {
+export async function fetchLots(q: Query, creds: Credentials, store: SessionStore): Promise<SiteResult> {
   const { html, cookies } = await openSearchPage(creds, store);
   const catalog = parseCatalog(html);
   if (!catalog.makes.length || !catalog.models.length) throw new SiteError("На странице поиска не найден список моделей.", html);
@@ -313,9 +319,8 @@ export async function searchLots(q: Query, creds: Credentials, store: SessionSto
   for (const { model, rows } of pages) {
     for (const row of rows) {
       const lot = toLot(row, make.name, model.name);
-      if (lot && matches(lot, q, now)) unique.set(lot.url, lot);
+      if (lot) unique.set(lot.url, lot);
     }
   }
-  const lots = [...unique.values()].sort((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`));
-  return { lots, total, scanned: pages.reduce((sum, p) => sum + p.rows.length, 0), similar: [] };
+  return { lots: [...unique.values()], total, scanned: pages.reduce((sum, p) => sum + p.rows.length, 0), similar: [] };
 }
